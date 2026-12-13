@@ -9,3 +9,12 @@ services:
     volumes:
       - ./downloads:/downloads
     restart: unless-stopped
+    # La imagen ya trae curl (Dockerfile). El fallback del SPA devuelve 200 en
+    # cualquier ruta, así que se comprueba /health, que solo responde si la app
+    # atiende peticiones de verdad.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
