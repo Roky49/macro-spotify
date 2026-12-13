@@ -9,11 +9,11 @@ services:
     volumes:
       - ./downloads:/downloads
     restart: unless-stopped
-    # La imagen ya trae curl (Dockerfile). El fallback del SPA devuelve 200 en
-    # cualquier ruta, así que se comprueba /health, que solo responde si la app
-    # atiende peticiones de verdad.
+    # El endpoint ya existía (HealthController: {"status":"healthy"}). Se
+    # comprueba el contenido y no solo el código: el fallback del SPA devuelve
+    # 200 en cualquier ruta, así que un 200 a secas no prueba nada.
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8080/health"]
+      test: ["CMD-SHELL", "curl -fsS --max-time 5 http://127.0.0.1:8080/health | grep -q healthy"]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -20,14 +20,7 @@ if (app.Environment.IsDevelopment() || !string.IsNullOrEmpty(Environment.GetEnvi
     { app.UseSwagger(); app.UseSwaggerUI(); }
 
 app.UseDefaultFiles(); app.UseStaticFiles(); app.UseCors();
-app.UseAuthorization(); app.MapControllers(); app.MapHub<SpotifyHub>("/hub/spotify");
-
-// Healthcheck: el contenedor puede estar "Running" con la app colgada. Este
-// endpoint responde solo si el proceso atiende peticiones, que es lo que debe
-// vigilar el healthcheck del compose.
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-
-app.MapFallbackToFile("index.html");
+app.UseAuthorization(); app.MapControllers(); app.MapHub<SpotifyHub>("/hub/spotify"); app.MapFallbackToFile("index.html");
 
 // Arrancar el worker de fondo de la cola de descargas.
 app.Services.GetRequiredService<DownloadQueue>().Start();
