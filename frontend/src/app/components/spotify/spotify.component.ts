@@ -113,7 +113,7 @@ import { HttpClient } from '@angular/common/http';
           </div>
           <div *ngIf="dlSkipped" class="dl-skip">⚠️ {{ dlSkipped }}</div>
           <div *ngIf="dlResult" class="dl-result">✅ {{ dlResult.fileName }} ({{ formatSize(dlResult.fileSize) }})</div>
-          <div *ngIf="dlError" class="dl-error">❌ {{ dlError }}</div>
+          <div *ngIf="dlError" class="dl-error" (click)="reabrirError()" title="Ver detalle">❌ {{ dlError }} <span style="opacity:.65">· ver detalle</span></div>
         </div>
         <h3>📚 Biblioteca ({{ library.length }})</h3>
         <input [(ngModel)]="libQuery" (input)="loadLibrary()" placeholder="Buscar..." class="input" style="width:100%;margin-bottom:1rem">
@@ -146,6 +146,20 @@ import { HttpClient } from '@angular/common/http';
         <div class="pl-volume">
           <span>🔊</span>
           <input type="range" class="pl-range vol" min="0" max="1" step="0.01" [value]="volume" (input)="setVolume($event)">
+        </div>
+      </div>
+    </div>
+    <!-- Ventana modal de errores: el detalle completo, con scroll y copiar -->
+    <div class="modal-backdrop" *ngIf="errorModal" (click)="closeError()">
+      <div class="modal" (click)="$event.stopPropagation()">
+        <div class="modal-head">
+          <span>❌ {{ errorModal.titulo }}</span>
+          <button class="modal-x" (click)="closeError()">✕</button>
+        </div>
+        <pre class="modal-body">{{ errorModal.detalle }}</pre>
+        <div class="modal-foot">
+          <button class="btn-sm" style="background:#333" (click)="copiarError()">📋 Copiar</button>
+          <button class="btn-primary" (click)="closeError()">Cerrar</button>
         </div>
       </div>
     </div>
@@ -196,6 +210,13 @@ import { HttpClient } from '@angular/common/http';
     .dl-result{color:#1ed760;font-size:13px;margin-top:10px}
     .dl-skip{background:#3a3a00;color:#ffd54f;padding:10px 14px;border-radius:8px;margin-top:10px;font-size:13px}
     .dl-error{background:#3a0a0a;color:#ff8a80;padding:10px 14px;border-radius:8px;margin-top:10px;font-size:13px}
+    .dl-error{cursor:pointer}
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;z-index:9999;padding:1.5rem}
+    .modal{background:#1e1e1e;border:1px solid #3a3a3a;border-radius:14px;max-width:760px;width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+    .modal-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;border-bottom:1px solid #333;font-weight:600;color:#ff8a80;font-size:15px}
+    .modal-x{background:none;border:none;color:#aaa;font-size:18px;cursor:pointer;line-height:1}
+    .modal-body{margin:0;padding:1.25rem;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55;color:#e0e0e0;background:#171717;border-radius:0}
+    .modal-foot{display:flex;justify-content:flex-end;gap:.5rem;padding:1rem 1.25rem;border-top:1px solid #333}
     .redl-toggle{display:flex;align-items:center;gap:6px;font-size:13px;color:#aaa;margin-top:8px;cursor:pointer}
     .file-list{display:flex;flex-direction:column;gap:2px;margin-bottom:80px}
     .file-item{display:flex;align-items:center;gap:10px;background:#242424;padding:6px 12px;border-radius:6px;cursor:pointer;transition:background .15s;border:1px solid transparent}
@@ -259,6 +280,33 @@ export class SpotifyComponent implements OnInit {
   dlLoading = false;
   dlResult: any = null;
   dlError = '';
+
+  // ── Ventana modal de errores ─────────────────────────────────────────
+  // Cualquier fallo se abre en un modal con el detalle completo: los errores
+  // de yt-dlp / de la API pueden ocupar muchas líneas y en el aviso corto no
+  // caben. dlError queda como resumen clicable para reabrirlo.
+  errorModal: { titulo: string; detalle: string } | null = null;
+  private lastErrorDetalle = '';
+
+  showError(titulo: string, detalle?: any) {
+    const texto = typeof detalle === 'string'
+      ? detalle
+      : detalle ? JSON.stringify(detalle, null, 2) : titulo;
+    this.lastErrorDetalle = texto;
+    this.dlError = titulo;
+    this.errorModal = { titulo, detalle: texto };
+  }
+
+  reabrirError() {
+    if (this.dlError) this.errorModal = { titulo: this.dlError, detalle: this.lastErrorDetalle || this.dlError };
+  }
+
+  closeError() { this.errorModal = null; }
+
+  copiarError() {
+    if (!this.errorModal) return;
+    navigator.clipboard?.writeText(`${this.errorModal.titulo}\n\n${this.errorModal.detalle}`);
+  }
   dlSkipped = '';
   dlProgress: any = null;
   private dlTimer: any = null;
@@ -305,7 +353,7 @@ export class SpotifyComponent implements OnInit {
         this.rebuildFilterOptions();
         this.applyFilters();
       },
-      error: e => { this.dlError = e.error?.error || 'Error al listar'; this.loaded = true; }
+      error: e => { this.showError('No se pudo cargar la biblioteca', e.error?.error || e.message); this.loaded = true; }
     });
   }
 
@@ -364,7 +412,7 @@ export class SpotifyComponent implements OnInit {
         this.browseParent = r.parent;
         this.browseDirs = r.dirs || [];
       },
-      error: e => { this.browseError = e.error?.error || 'No se pudo leer la carpeta'; }
+      error: e => { this.browseError = ''; this.showError('No se pudo leer la carpeta', e.error?.error || e.message); }
     });
   }
 
@@ -380,7 +428,7 @@ export class SpotifyComponent implements OnInit {
       try {
         anyWin.showDirectoryPicker({ mode: 'readwrite' }).then((h: any) => {
           this.downloadDir = h.name; this.setDir();
-        }).catch((err: any) => { if (err?.name !== 'AbortError') this.dlError = 'No se pudo elegir la carpeta.'; });
+        }).catch((err: any) => { if (err?.name !== 'AbortError') this.showError('No se pudo elegir la carpeta', err?.message || String(err)); });
         return;
       } catch { }
     }
@@ -426,7 +474,7 @@ export class SpotifyComponent implements OnInit {
     this.http.post<any>('/api/download/set-dir', { path: this.downloadDir })
       .subscribe({
         next: d => { this.downloadDir = d.downloadDir; this.dlError = ''; this.loadLibrary(); this.loadFiles(); },
-        error: e => this.dlError = e.error?.error || 'Error al cambiar la ubicación'
+        error: e => this.showError('No se pudo cambiar la ubicación', e.error?.error || e.message)
       });
   }
 
@@ -441,13 +489,13 @@ export class SpotifyComponent implements OnInit {
         next: r => {
           this.dlLoading = false;
           if (r?.skipped) { this.dlSkipped = r.message || 'Ya descargada antes. Se omite.'; return; }
-          if (!r?.jobId) { this.dlError = 'Error al iniciar la descarga'; return; }
+          if (!r?.jobId) { this.showError('No se pudo iniciar la descarga', r || 'La API no devolvió jobId'); return; }
           this.dlProgress = { jobId: r.jobId, running: true, percent: 0, done: 0, failed: 0, skipped: 0, total: r.total };
           // Polling del progreso
           this.dlTimer = setInterval(() => this.pollProgress(r.jobId), 1500);
           this.pollProgress(r.jobId);
         },
-        error: e => { this.dlLoading = false; this.dlError = e.error?.error || 'Error'; }
+        error: e => { this.dlLoading = false; this.showError('Error al descargar', e.error?.error || e.message); }
       });
   }
 
@@ -458,7 +506,7 @@ export class SpotifyComponent implements OnInit {
         if (!p.running) {
           if (this.dlTimer) { clearInterval(this.dlTimer); this.dlTimer = null; }
           this.loadLibrary(); this.loadFiles();
-          if (p.failed && !p.done) this.dlError = p.lastError || `${p.failed} canciones fallaron`;
+          if (p.failed && !p.done && !this.errorModal) this.showError('Algunas canciones fallaron', p.lastError || `${p.failed} canciones fallaron`);
         }
       },
       error: () => { if (this.dlTimer) { clearInterval(this.dlTimer); this.dlTimer = null; } }
