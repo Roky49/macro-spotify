@@ -15,6 +15,10 @@ FROM mcr.microsoft.com/dotnet/aspnet:9.0
 WORKDIR /app
 
 # yt-dlp + FFmpeg + Deno (JS runtime para extraer de YouTube) para las descargas.
+# Se usa la NIGHTLY de yt-dlp: la stable (2026.12.12) ya no obtiene formatos de
+# YouTube (solo storyboards) por el experimento SABR; la nightly 2026.12.14 los
+# recupera. Si algún día la stable vuelve a funcionar, se puede volver a
+# .../yt-dlp/releases/latest/download/
 # La Pi 5 es aarch64/ARM64, por lo que descargamos los binarios correctos según
 # la arquitectura objetivo de Docker (x86_64 o arm64).
 ARG TARGETARCH
@@ -22,10 +26,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl unzip \
     && rm -rf /var/lib/apt/lists/* \
     && if [ "$TARGETARCH" = "arm64" ]; then \
-         YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux_aarch64"; \
+         YTDLP_URL="https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_linux_aarch64"; \
          DENO_URL="https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip"; \
        else \
-         YTDLP_URL="https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"; \
+         YTDLP_URL="https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_linux"; \
          DENO_URL="https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip"; \
        fi \
     && curl -sL -o /usr/local/bin/yt-dlp "$YTDLP_URL" \
