@@ -8,6 +8,11 @@ services:
       - DOWNLOAD_DIR=/downloads
     volumes:
       - ./downloads:/downloads
+      # El disco de la Pi, para poder elegir cualquier carpeta desde la UI.
+      # Antes solo se montaba ./downloads: el botón "Elegir carpeta" abre el
+      # diálogo del navegador (tu PC), no la Pi, y acababa creando
+      # /downloads/Music dentro del contenedor.
+      - /mnt/data:/data
     restart: unless-stopped
     # El endpoint ya existía (HealthController: {"status":"healthy"}). Se
     # comprueba el contenido y no solo el código: el fallback del SPA devuelve

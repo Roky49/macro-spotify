@@ -83,6 +83,56 @@ public class DownloadController : ControllerBase
     [HttpGet("dir")]
     public IActionResult GetDirectory() => Ok(new { downloadDir = DownloadDir });
 
+    // Raíces que el explorador puede recorrer: lo único montado en el contenedor.
+    private static readonly string[] BrowseRoots = { "/data", "/downloads" };
+
+    /// <summary>
+    /// Lista las subcarpetas de una ruta DEL SERVIDOR para poder elegirla desde
+    /// la UI. El diálogo nativo del navegador (showDirectoryPicker /
+    /// webkitdirectory) ve el disco del CLIENTE, no el de la Pi, y además solo
+    /// manda el nombre de la carpeta elegida: por eso el botón acababa creando
+    /// /downloads/Music dentro del contenedor en vez de abrir /mnt/data/musica.
+    /// </summary>
+    [HttpGet("browse")]
+    public IActionResult Browse([FromQuery] string? path)
+    {
+        var pedida = string.IsNullOrWhiteSpace(path) ? BrowseRoots[0] : path!;
+        try
+        {
+            var full = Path.GetFullPath(pedida);
+
+            // Solo dentro de las raíces montadas: un explorador sin límite
+            // enseñaría todo el sistema de archivos del contenedor.
+            if (!BrowseRoots.Any(r => full == r || full.StartsWith(r + "/")))
+                return BadRequest(new { error = "Solo se puede navegar dentro de /data y /downloads" });
+
+            if (!Directory.Exists(full))
+                return NotFound(new { error = "Esa carpeta no existe" });
+
+            var dirs = Directory.GetDirectories(full)
+                .Select(d => new { name = Path.GetFileName(d), path = d })
+                .OrderBy(d => d.name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var padre = Path.GetDirectoryName(full);
+            var parent = padre != null && BrowseRoots.Any(r => padre == r || padre.StartsWith(r + "/"))
+                ? padre : null;
+
+            return Ok(new
+            {
+                path = full,
+                parent,
+                dirs,
+                current = Path.GetFileName(full),
+                roots = BrowseRoots,
+            });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpPost]
     public async Task<IActionResult> Download([FromBody] DownloadRequest req)
     {

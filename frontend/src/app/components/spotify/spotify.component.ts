@@ -64,8 +64,27 @@ import { HttpClient } from '@angular/common/http';
           <div class="dir-picker">
             <span style="color:#888;font-size:13px">📁 Guardar en:</span>
             <input [(ngModel)]="downloadDir" class="input" style="flex:1;font-size:13px" placeholder="Ruta...">
-            <button (click)="chooseDir()" class="btn-sm" style="background:#333">📂 Elegir carpeta</button>
+            <button (click)="openBrowser()" class="btn-sm" style="background:#333">📂 Explorar la Pi</button>
+            <button (click)="chooseDir()" class="btn-sm" style="background:#222" title="Abre el diálogo del navegador (tu PC, no la Pi)">💻 Mi PC</button>
             <button (click)="setDir()" class="btn-sm" style="background:#333">Aplicar</button>
+          </div>
+
+          <!-- Explorador de carpetas de la Pi: el diálogo del navegador solo ve el
+               disco del cliente, así que hace falta listar el del servidor. -->
+          <div *ngIf="browsing" class="browser">
+            <div class="browser-head">
+              <button *ngIf="browseParent" (click)="browse(browseParent)" class="btn-sm" style="background:#333">⬆️ Subir</button>
+              <span class="browser-path">📁 {{ browsePath }}</span>
+              <button (click)="closeBrowser()" class="btn-sm" style="background:#333">✕</button>
+            </div>
+            <div *ngIf="browseError" class="dl-error">❌ {{ browseError }}</div>
+            <div class="browser-list">
+              <div *ngFor="let d of browseDirs" class="browser-item" (click)="browse(d.path)">📁 {{ d.name }}</div>
+              <div *ngIf="!browseDirs.length && !browseError" class="browser-empty">Sin subcarpetas</div>
+            </div>
+            <div class="browser-foot">
+              <button (click)="pickCurrent()" class="btn-primary">✅ Usar esta carpeta</button>
+            </div>
           </div>
           <p style="color:#888;margin:1rem 0">Pega una URL de YouTube, playlist, Spotify, SoundCloud, etc. Los repetidos se omiten automáticamente.</p>
           <div class="search-bar">
@@ -147,6 +166,14 @@ import { HttpClient } from '@angular/common/http';
     h2{color:#fff;margin-bottom:1.5rem}
     .home-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
     .dir-picker{display:flex;gap:8px;align-items:center}
+    .browser{background:#141414;border:1px solid #333;border-radius:10px;margin-top:10px;padding:10px}
+    .browser-head{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+    .browser-path{color:#aaa;font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .browser-list{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow-y:auto}
+    .browser-item{padding:6px 10px;border-radius:6px;background:#1e1e1e;cursor:pointer;font-size:13px}
+    .browser-item:hover{background:#2a2a2a}
+    .browser-empty{color:#777;font-size:13px;padding:8px}
+    .browser-foot{margin-top:10px;display:flex;justify-content:flex-end}
     .card{background:#2a2a2a;padding:1.5rem;border-radius:12px}
     .input{padding:10px 16px;border-radius:8px;border:1px solid #444;background:#1e1e1e;color:#e0e0e0;font-size:14px}
     .btn-primary{padding:10px 20px;background:#1ed760;color:#111;border:none;border-radius:8px;font-weight:600;cursor:pointer}
@@ -305,6 +332,46 @@ export class SpotifyComponent implements OnInit {
       && (!this.filterGenre || f.genre === this.filterGenre)
       && (!this.filterArtist || f.artist === this.filterArtist)
     );
+  }
+
+  // ── Explorador de carpetas DEL SERVIDOR ──────────────────────────────
+  // El diálogo nativo del navegador (showDirectoryPicker / webkitdirectory)
+  // solo ve el disco del cliente y manda el nombre, no la ruta. Para elegir
+  // una carpeta de la Pi hay que listarla desde la API.
+  browsing = false;
+  browsePath = '';
+  browseParent: string | null = null;
+  browseDirs: { name: string; path: string }[] = [];
+  browseError = '';
+
+  openBrowser() {
+    this.browsing = true;
+    this.browse(this.downloadDir || '');
+  }
+
+  closeBrowser() {
+    this.browsing = false;
+  }
+
+  browse(path: string) {
+    const url = path
+      ? `/api/download/browse?path=${encodeURIComponent(path)}`
+      : '/api/download/browse';
+    this.http.get<any>(url).subscribe({
+      next: r => {
+        this.browseError = '';
+        this.browsePath = r.path;
+        this.browseParent = r.parent;
+        this.browseDirs = r.dirs || [];
+      },
+      error: e => { this.browseError = e.error?.error || 'No se pudo leer la carpeta'; }
+    });
+  }
+
+  pickCurrent() {
+    this.downloadDir = this.browsePath;
+    this.browsing = false;
+    this.setDir();
   }
 
   chooseDir() {
